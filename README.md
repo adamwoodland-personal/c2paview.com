@@ -33,6 +33,21 @@ The bundled sample is `CA.jpg` from the
 [c2pa-rs test fixtures](https://github.com/contentauth/c2pa-rs), signed with the C2PA test
 certificate.
 
+## Trust lists
+
+The five files in `/trust/` are not in this repo. A scheduled job refreshes them every day from the
+[C2PA trust list](https://github.com/c2pa-org/conformance-public/tree/main/trust-list) (signers and
+time-stamp authorities) and the Content Authenticity Initiative's interim list (frozen since
+1 January 2026). Before publishing, it checks every certificate, compares each list with the JSON
+edition of the same list, and holds back anything unusual for a person to review: a certificate
+removed without the C2PA marking it untrusted, a lower list number, or any change to the frozen list.
+To run the site locally, copy the live files:
+
+```bash
+mkdir -p trust && for f in c2pa-trust-list.pem c2pa-tsa-trust-list.pem interim-anchors.pem interim-allowed.sha256.txt store.cfg; do
+  curl -sf -o "trust/$f" "https://c2paview.com/trust/$f"; done
+```
+
 ## Privacy
 
 No backend, no cookies, no analytics, no uploads. The WASM validator runs in a worker in your
