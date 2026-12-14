@@ -7,8 +7,8 @@
 //    parked under a one-time id and the client picks it up after redirect (see INBOX below).
 //  - The shell is '/', never '/index.html': that URL 301s to '/' (the canonical-host function), so
 //    a precached copy would be a redirected response, which browsers refuse for a navigation (an
-//    offline /?shared=<id> handoff would fail).
-const CACHE = 'cv-v20';
+//    offline /#shared=<id> handoff would fail).
+const CACHE = 'cv-v21';
 const CORE = [
 	'/',
 	'/styles.css',
@@ -144,22 +144,25 @@ self.addEventListener('fetch', (e) => {
 	const url = new URL(req.url);
 	if (url.origin !== location.origin) return;
 
-	// Android share sheet: park the file under a fresh id, then land the client on /?shared=<id>.
+	// Android share sheet: park the file under a fresh id, then land the client on /#shared=<id>.
+	// The id (and the too-large / failed notices) go after a "#", which the browser never sends to
+	// the server, so the handoff stays on the device: the page that loads is a plain GET / (it was
+	// /?shared=<id> until 2026-12-14, which reached the server's logs on an online share).
 	if (req.method === 'POST' && url.pathname === '/share') {
 		e.respondWith((async () => {
 			try {
 				await sweepInbox();
 				const file = (await req.formData()).get('file');
 				if (!file || typeof file === 'string') return Response.redirect('/', 303);
-				if (file.size > INBOX_MAX) return Response.redirect('/?shared=too-large', 303);
+				if (file.size > INBOX_MAX) return Response.redirect('/#shared=too-large', 303);
 				const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 				const c = await caches.open(INBOX);
 				await c.put(`/inbox/${id}`, new Response(file, {
 					headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || 'shared-file'), 'X-Shared-At': String(Date.now()) },
 				}));
-				return Response.redirect(`/?shared=${id}`, 303);
+				return Response.redirect(`/#shared=${id}`, 303);
 			} catch (err) {
-				return Response.redirect('/?shared=failed', 303);   // e.g. storage full: the page says so
+				return Response.redirect('/#shared=failed', 303);   // e.g. storage full: the page says so
 			}
 		})());
 		return;
@@ -184,16 +187,19 @@ self.addEventListener('fetch', (e) => {
 		return;
 	}
 
-	// Everything else: network-first so a redeploy shows up at once. Query URLs (/?shared=<id>) are
-	// not cached: each would be a new entry, and offline they fall back to the shell anyway.
+	// Everything else: network-first so a redeploy shows up at once. Query URLs (an older worker's
+	// /?shared=<id>) are not cached: each would be a new entry, and offline they fall back to the shell
+	// anyway. The rest are stored and looked up under the address without its "#" part, so a
+	// /#shared=<id> handoff never leaves its id in Cache Storage.
+	const key = url.origin + url.pathname;
 	e.respondWith(
 		fetch(req)
 			.then((res) => {
-				if (res.ok && !url.search) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+				if (res.ok && !url.search) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(key, copy)); }
 				return res;
 			})
 			.catch(async () => {
-				const hit = await caches.match(req);
+				const hit = await caches.match(url.search ? req : key);
 				if (hit) return hit;
 				if (req.mode === 'navigate') { const shell = await caches.match('/'); if (shell) return shell; }
 				return Response.error();

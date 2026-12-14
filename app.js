@@ -618,10 +618,13 @@ if ('launchQueue' in window) {
 // First delete every expired entry: older than INBOX_TTL (same value as in sw.js), or with no time
 // at all (the old single key). That includes this page's own, so a late pickup can't open an expired
 // file. Then take this page's file, if still there, and delete it at once.
+// The id arrives after a "#" (/#shared=<id>, never sent to the server); /?shared=<id> is what a
+// worker from before 2026-12-14 hands out, still read so a share caught mid-update opens too.
 const INBOX = 'share-inbox', INBOX_TTL = 5 * 60 * 1000;
 const inboxNotice = (text) => { $('#result').hidden = false; $('#verdict').replaceChildren(elc('div', 'verdict-msg warn', text)); };
 (async () => {
-  const shared = new URLSearchParams(location.search).get('shared');
+  const fromHash = new URLSearchParams(location.hash.slice(1)).get('shared');
+  const shared = fromHash !== null ? fromHash : new URLSearchParams(location.search).get('shared');
   if (shared !== null) history.replaceState(null, '', '/');
   let file = null;
   try {

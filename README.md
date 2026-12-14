@@ -54,7 +54,8 @@ No backend, no cookies, no analytics, no uploads. The WASM validator runs in a w
 tab; load the page, go offline, and it still works.
 
 A file shared to the installed app from Android's share sheet waits in the browser's cache on your
-device until the page opens it, and is deleted as soon as it is read. The page won't open one more
+device until the page opens it, and is deleted as soon as it is read. The page finds it by a one-time
+id after a `#` in the address, which the browser never sends to the server. The page won't open one more
 than 5 minutes old. If the handoff is interrupted, the file stays in that cache until the next
 visit, share or app update after those 5 minutes clears it. Nothing deletes it on a timer.
 
